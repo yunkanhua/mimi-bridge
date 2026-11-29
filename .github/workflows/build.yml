@@ -1,4 +1,4 @@
-name: Build Mimi Bridge Debug APK
+name: Build Mimi Bridge APK
 
 on:
   workflow_dispatch:
@@ -28,14 +28,29 @@ jobs:
       - name: Run unit tests
         run: ./gradlew :app:testDebugUnitTest
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug
+      - name: Generate ephemeral release signing keystore
+        run: |
+          KEYSTORE_PASS=$(openssl rand -hex 16)
+          keytool -genkeypair -v \
+            -keystore release.jks \
+            -alias mimi-bridge \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -storepass "$KEYSTORE_PASS" \
+            -keypass "$KEYSTORE_PASS" \
+            -dname "CN=yunkanhua, OU=Personal, O=Personal, L=Local, ST=Local, C=CN"
+          echo "MIMI_KEYSTORE_FILE=release.jks" >> "$GITHUB_ENV"
+          echo "MIMI_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+          echo "MIMI_KEY_ALIAS=mimi-bridge" >> "$GITHUB_ENV"
+          echo "MIMI_KEY_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
 
-      - name: Print APK SHA-256
-        run: sha256sum app/build/outputs/apk/debug/*.apk
+      - name: Build Release APK (R8 shrunk)
+        run: ./gradlew :app:assembleRelease
 
-      - name: Upload APK artifact
+      - name: Print Release APK SHA-256
+        run: sha256sum app/build/outputs/apk/release/*.apk
+
+      - name: Upload Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mimi-bridge-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: mimi-bridge-release-apk
+          path: app/build/outputs/apk/release/*.apk
